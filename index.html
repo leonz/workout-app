@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1a1a2e">
+<title>Workout Tracker</title>
+<link rel="manifest" href="data:application/json;base64,eyJuYW1lIjoiV29ya291dCBUcmFja2VyIiwic2hvcnRfbmFtZSI6IldvcmtvdXQiLCJzdGFydF91cmwiOiIuIiwiZGlzcGxheSI6InN0YW5kYWxvbmUiLCJiYWNrZ3JvdW5kX2NvbG9yIjoiIzFhMWEyZSIsInRoZW1lX2NvbG9yIjoiIzFhMWEyZSIsImljb25zIjpbXX0=">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #1a1a2e;
+  --bg-card: #16213e;
+  --bg-input: #0f3460;
+  --accent: #e94560;
+  --accent-hover: #ff6b81;
+  --green: #2ed573;
+  --green-dim: rgba(46, 213, 115, 0.15);
+  --text: #eee;
+  --text-dim: #888;
+  --text-mid: #bbb;
+  --border: #2a2a4a;
+  --radius: 12px;
+  --max-w: 480px;
+}
+
+html { font-size: 16px; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100dvh;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app {
+  max-width: var(--max-w);
+  margin: 0 auto;
+  padding: 0 16px 32px;
+  min-height: 100dvh;
+}
+
+/* Header */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 0;
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 100;
+}
+.header h1 { font-size: 1.25rem; font-weight: 700; }
+.header-actions { display: flex; gap: 8px; }
+
+/* Buttons */
+.btn {
+  border: none;
+  border-radius: var(--radius);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 14px 24px;
+  transition: background 0.15s, transform 0.1s;
+  -webkit-appearance: none;
+}
+.btn:active { transform: scale(0.97); }
+.btn-primary { background: var(--accent); color: #fff; width: 100%; }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-secondary { background: var(--bg-input); color: var(--text); }
+.btn-small { padding: 8px 16px; font-size: 0.875rem; }
+.btn-ghost { background: transparent; color: var(--text-dim); padding: 8px; }
+.btn-danger { background: #c0392b; color: #fff; }
+.btn-icon {
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  font-size: 1.5rem;
+  cursor: pointer;
+  padding: 8px;
+  line-height: 1;
+  border-radius: 8px;
+}
+.btn-icon:hover { color: var(--text); background: var(--bg-card); }
+
+/* Cards */
+.card {
+  background: var(--bg-card);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+/* Start workout section */
+.start-section { margin-bottom: 24px; }
+.start-section .suggested { margin-bottom: 12px; }
+.workout-type-pills {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.type-pill {
+  flex: 1;
+  padding: 10px;
+  border-radius: 8px;
+  border: 2px solid var(--border);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s;
+}
+.type-pill.active { border-color: var(--accent); color: var(--accent); background: rgba(233,69,96,0.1); }
+.type-pill:hover { border-color: var(--accent); }
+
+/* History list */
+.history-section h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.history-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 16px;
+  background: var(--bg-card);
+  border-radius: var(--radius);
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.history-item:hover { background: var(--bg-input); }
+.history-item .left h3 { font-size: 1rem; font-weight: 600; }
+.history-item .left .date { font-size: 0.8rem; color: var(--text-dim); margin-top: 2px; }
+.history-item .right { color: var(--text-dim); font-size: 0.85rem; text-align: right; }
+.history-empty { color: var(--text-dim); text-align: center; padding: 32px 0; font-size: 0.9rem; }
+
+/* Exercise jump bar */
+.jump-bar {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 8px 0 12px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  position: sticky;
+  top: 56px;
+  background: var(--bg);
+  z-index: 90;
+}
+.jump-bar::-webkit-scrollbar { display: none; }
+.jump-pill {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 20px;
+  background: var(--bg-card);
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 2px solid transparent;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+.jump-pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.jump-pill.done { border-color: var(--green); color: var(--green); }
+
+/* Exercise card */
+.exercise-card {
+  background: var(--bg-card);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.exercise-card h3 { font-size: 1rem; font-weight: 700; margin-bottom: 4px; }
+.exercise-meta { font-size: 0.8rem; color: var(--text-dim); margin-bottom: 12px; }
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  transition: background 0.2s;
+}
+.set-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-dim);
+  width: 28px;
+  flex-shrink: 0;
+}
+.set-input {
+  width: 70px;
+  padding: 10px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text);
+  font-size: 1rem;
+  text-align: center;
+  -webkit-appearance: none;
+}
+.set-input:focus { border-color: var(--accent); outline: none; }
+.set-x { color: var(--text-dim); font-size: 0.9rem; }
+
+/* Summary */
+.summary-stat {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.summary-stat:last-child { border-bottom: none; }
+.summary-stat .label { color: var(--text-dim); }
+.summary-stat .value { font-weight: 700; }
+.summary-exercises { margin-top: 16px; }
+.summary-exercise { margin-bottom: 16px; }
+.summary-exercise h4 { font-size: 0.95rem; font-weight: 600; margin-bottom: 8px; }
+.summary-set {
+  display: flex;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--text-mid);
+  padding: 4px 0;
+}
+.summary-set .set-num { color: var(--text-dim); width: 50px; }
+
+/* Detail / Edit */
+.detail-set-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.detail-set-row.completed { background: var(--green-dim); }
+.detail-input {
+  width: 65px;
+  padding: 8px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text);
+  font-size: 0.9rem;
+  text-align: center;
+}
+.detail-input:focus { border-color: var(--accent); outline: none; }
+
+/* Settings modal */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  z-index: 200;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.modal {
+  background: var(--bg-card);
+  border-radius: 16px 16px 0 0;
+  padding: 24px 20px;
+  width: 100%;
+  max-width: var(--max-w);
+  max-height: 80vh;
+  overflow-y: auto;
+}
+.modal h2 { font-size: 1.1rem; font-weight: 700; margin-bottom: 16px; }
+.modal-btns { display: flex; flex-direction: column; gap: 10px; }
+.modal-btns .btn { text-align: center; }
+
+/* Set check (detail edit view only) */
+.set-check {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.15s;
+}
+.set-check.checked { background: var(--green); border-color: var(--green); color: #fff; }
+
+/* Backup reminder */
+.backup-banner {
+  background: var(--bg-input);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.85rem;
+}
+.backup-banner .dismiss { cursor: pointer; color: var(--text-dim); font-size: 1.2rem; }
+
+/* Misc */
+.spacer { height: 16px; }
+.text-center { text-align: center; }
+.mt-8 { margin-top: 8px; }
+.mt-16 { margin-top: 16px; }
+.mb-16 { margin-bottom: 16px; }
+.hidden { display: none !important; }
+
+/* Confirm dialog */
+.confirm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.confirm-box {
+  background: var(--bg-card);
+  border-radius: var(--radius);
+  padding: 24px;
+  max-width: 320px;
+  width: 100%;
+  text-align: center;
+}
+.confirm-box p { margin-bottom: 20px; font-size: 0.95rem; }
+.confirm-actions { display: flex; gap: 10px; }
+.confirm-actions .btn { flex: 1; }
+
+/* Toast */
+.toast {
+  position: fixed;
+  bottom: 32px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--green);
+  color: #fff;
+  padding: 12px 24px;
+  border-radius: 24px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  z-index: 400;
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="importFile" accept=".json" style="display:none">
+
+<script>
+// ─── Data ────────────────────────────────────────────────────────────────────
+const WORKOUT_PLANS = {
+  A: {
+    name: 'Workout A',
+    subtitle: 'Push + Quads (~35-40 min)',
+    exercises: [
+      { name: 'Barbell Bench Press', sets: 4, repRange: [6, 10], category: 'barbell' },
+      { name: 'Barbell Overhead Press', sets: 3, repRange: [8, 10], category: 'barbell' },
+      { name: 'Leg Press', sets: 3, repRange: [10, 12], category: 'lower-plate' },
+      { name: 'Walking DB Lunges', sets: 2, repRange: [12, 12], category: 'dumbbell', perSide: true },
+      { name: 'Lateral Raises', sets: 3, repRange: [15, 20], category: 'dumbbell-small' },
+      { name: 'Tricep Pushdown', sets: 3, repRange: [12, 15], category: 'cable' },
+    ]
+  },
+  B: {
+    name: 'Workout B',
+    subtitle: 'Accessories / Runner (~55-65 min)',
+    exercises: [
+      { name: 'Single Leg RDL', sets: 3, repRange: [8, 10], category: 'dumbbell', perSide: true },
+      { name: 'Lying Leg Curl', sets: 3, repRange: [10, 12], category: 'cable' },
+      { name: 'Hip Adduction Machine', sets: 3, repRange: [15, 20], category: 'cable' },
+      { name: 'Hip Abduction Machine', sets: 3, repRange: [15, 20], category: 'cable' },
+      { name: 'Calf Raises', sets: 4, repRange: [15, 20], category: 'lower-plate' },
+      { name: 'Tibialis Raises', sets: 3, repRange: [15, 20], category: 'cable' },
+      { name: 'Cable Crunch', sets: 3, repRange: [15, 15], category: 'cable' },
+      { name: 'Hanging Ab Raises', sets: 3, repRange: [10, 15], category: 'bodyweight' },
+    ]
+  },
+  C: {
+    name: 'Workout C',
+    subtitle: 'Pull + Hips (~35-40 min)',
+    exercises: [
+      { name: 'Iso Lateral Rows', sets: 4, repRange: [8, 10], category: 'barbell' },
+      { name: 'Pullups', sets: 3, repRange: [8, 10], category: 'bodyweight' },
+      { name: 'Hip Thrust', sets: 3, repRange: [10, 12], category: 'lower-plate' },
+      { name: 'Bulgarian Split Squat', sets: 3, repRange: [8, 10], category: 'dumbbell', perSide: true },
+      { name: 'Face Pulls', sets: 3, repRange: [15, 20], category: 'cable' },
+      { name: 'Dumbbell Curl', sets: 3, repRange: [12, 15], category: 'dumbbell-small' },
+    ]
+  }
+};
+
+const ROTATION = ['A', 'B', 'C'];
+
+const WEIGHT_INCREMENTS = {
+  'barbell': 5,
+  'lower-plate': 10,
+  'dumbbell': 5,
+  'dumbbell-small': 2.5,
+  'cable': 5,
+  'bodyweight': 0
+};
+
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+// ─── Storage ─────────────────────────────────────────────────────────────────
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem('workoutHistory')) || []; }
+  catch { return []; }
+}
+function saveHistory(h) { localStorage.setItem('workoutHistory', JSON.stringify(h)); }
+
+function getLastExportDate() { return localStorage.getItem('lastExportDate') || null; }
+function setLastExportDate() { localStorage.setItem('lastExportDate', new Date().toISOString()); }
+
+function getDismissedBackup() { return localStorage.getItem('backupDismissed') || null; }
+function setDismissedBackup() { localStorage.setItem('backupDismissed', new Date().toISOString()); }
+
+// ─── Progression Logic ───────────────────────────────────────────────────────
+function getLastWorkoutOfType(type) {
+  const h = loadHistory();
+  return h.filter(w => w.type === type).sort((a, b) => new Date(b.date) - new Date(a.date))[0] || null;
+}
+
+function getNextWorkoutType() {
+  const h = loadHistory();
+  if (h.length === 0) return 'A';
+  const sorted = [...h].sort((a, b) => new Date(b.date) - new Date(a.date));
+  const lastType = sorted[0].type;
+  const idx = ROTATION.indexOf(lastType);
+  return ROTATION[(idx + 1) % 3];
+}
+
+function computeDeloadFactor(lastWorkoutDate) {
+  const days = (Date.now() - new Date(lastWorkoutDate).getTime()) / (1000 * 60 * 60 * 24);
+  if (days <= 7) return 1;
+  if (days <= 14) return 0.9;
+  if (days <= 21) return 0.85;
+  return 0.75;
+}
+
+function roundWeight(w) {
+  return Math.round(w / 5) * 5 || 5;
+}
+
+function prefillExercise(exercisePlan, lastWorkout) {
+  const [repLow, repHigh] = exercisePlan.repRange;
+  const numSets = exercisePlan.sets;
+
+  if (!lastWorkout) {
+    // First time: blank weight, reps at top of range
+    return Array.from({ length: numSets }, () => ({ weight: '', reps: repHigh, completed: false }));
+  }
+
+  const lastExercise = lastWorkout.exercises.find(e => e.name === exercisePlan.name);
+  if (!lastExercise) {
+    return Array.from({ length: numSets }, () => ({ weight: '', reps: repHigh, completed: false }));
+  }
+
+  const deload = computeDeloadFactor(lastWorkout.date);
+  const lastSets = lastExercise.sets.filter(s => s.completed);
+
+  if (lastSets.length === 0) {
+    return Array.from({ length: numSets }, () => ({ weight: '', reps: repHigh, completed: false }));
+  }
+
+  // Did enough sets hit top of rep range? (75% threshold — e.g. 3/4 or 2/3)
+  const maxedCount = lastSets.filter(s => s.reps >= repHigh).length;
+  const allMaxed = lastSets.length >= numSets && maxedCount >= Math.ceil(numSets * 0.75);
+  const increment = WEIGHT_INCREMENTS[exercisePlan.category] || 5;
+  const typicalWeight = lastSets[0].weight || 0;
+
+  if (deload < 1) {
+    const w = roundWeight(typicalWeight * deload);
+    return Array.from({ length: numSets }, () => ({ weight: w, reps: repHigh, completed: false }));
+  }
+
+  if (allMaxed && increment > 0) {
+    const newWeight = typicalWeight + increment;
+    return Array.from({ length: numSets }, () => ({ weight: newWeight, reps: repLow, completed: false }));
+  }
+
+  if (allMaxed && increment === 0) {
+    // Bodyweight: keep reps, suggest adding weight
+    return lastSets.slice(0, numSets).map(s => ({ weight: s.weight || 0, reps: s.reps, completed: false }));
+  }
+
+  // Not maxed: keep weight, keep last reps
+  return Array.from({ length: numSets }, (_, i) => {
+    const ls = lastSets[i] || lastSets[lastSets.length - 1];
+    return { weight: ls.weight, reps: ls.reps, completed: false };
+  });
+}
+
+// ─── Rendering ───────────────────────────────────────────────────────────────
+const $ = sel => document.querySelector(sel);
+const app = () => $('#app');
+
+function showToast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+function formatDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function formatTime(iso) {
+  const d = new Date(iso);
+  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+function abbreviate(name) {
+  const map = {
+    'Barbell Bench Press': 'Bench',
+    'Barbell Overhead Press': 'OHP',
+    'Leg Press': 'Leg Press',
+    'Walking DB Lunges': 'Lunges',
+    'Lateral Raises': 'Lat Raise',
+    'Tricep Pushdown': 'Tri Push',
+    'Single Leg RDL': 'SL RDL',
+    'Lying Leg Curl': 'Leg Curl',
+    'Hip Adduction Machine': 'Adduction',
+    'Hip Abduction Machine': 'Abduction',
+    'Calf Raises': 'Calves',
+    'Tibialis Raises': 'Tibialis',
+    'Cable Crunch': 'Cable Cr.',
+    'Hanging Ab Raises': 'Hang Abs',
+    'Iso Lateral Rows': 'Iso Rows',
+    'Pullups': 'Pullups',
+    'Hip Thrust': 'Hip Thrust',
+    'Bulgarian Split Squat': 'BSS',
+    'Face Pulls': 'Face Pull',
+    'Dumbbell Curl': 'DB Curl',
+  };
+  return map[name] || name;
+}
+
+
+function completedSetsCount(exercises) {
+  let c = 0;
+  for (const ex of exercises) for (const s of ex.sets) if (s.completed) c++;
+  return c;
+}
+
+function totalSetsCount(exercises) {
+  let c = 0;
+  for (const ex of exercises) c += ex.sets.length;
+  return c;
+}
+
+// ─── Screens ─────────────────────────────────────────────────────────────────
+
+// === HOME ===
+function renderHome() {
+  const history = loadHistory().sort((a, b) => new Date(b.date) - new Date(a.date));
+  const nextType = getNextWorkoutType();
+  let selectedType = nextType;
+
+  const showBackup = shouldShowBackupReminder();
+
+  app().innerHTML = `
+    <div class="header">
+      <h1>Workout Tracker</h1>
+      <div class="header-actions">
+        <button class="btn-icon" id="planBtn" aria-label="View Plan" style="font-size:1.2rem">&#9776;</button>
+        <button class="btn-icon" id="settingsBtn" aria-label="Settings">&#9881;</button>
+      </div>
+    </div>
+
+    ${showBackup ? `
+    <div class="backup-banner" id="backupBanner">
+      <span>Back up your data — it's been a while!</span>
+      <span class="dismiss" id="dismissBackup">&times;</span>
+    </div>` : ''}
+
+    <div class="start-section">
+      <div class="suggested">Next up: <strong>Workout ${nextType}</strong> — ${WORKOUT_PLANS[nextType].subtitle}</div>
+      <div class="workout-type-pills">
+        ${ROTATION.map(t => `<button class="type-pill ${t === nextType ? 'active' : ''}" data-type="${t}">Workout ${t}</button>`).join('')}
+      </div>
+      <div class="spacer"></div>
+      <button class="btn btn-primary" id="startBtn">Start Workout ${nextType}</button>
+    </div>
+
+    <div class="history-section">
+      <h2>Recent History</h2>
+      ${history.length === 0 ? '<div class="history-empty">No workouts yet. Start your first one!</div>' :
+        history.map(w => `
+          <div class="history-item" data-id="${w.id}">
+            <div class="left">
+              <h3>Workout ${w.type}</h3>
+              <div class="date">${formatDate(w.date)} at ${formatTime(w.date)}</div>
+            </div>
+            <div class="right">
+              ${completedSetsCount(w.exercises)}/${totalSetsCount(w.exercises)} sets
+            </div>
+          </div>
+        `).join('')}
+    </div>
+  `;
+
+  // Events
+  $('#planBtn').onclick = showPlanModal;
+  $('#settingsBtn').onclick = showSettingsModal;
+
+  document.querySelectorAll('.type-pill').forEach(pill => {
+    pill.onclick = () => {
+      selectedType = pill.dataset.type;
+      document.querySelectorAll('.type-pill').forEach(p => p.classList.toggle('active', p.dataset.type === selectedType));
+      $('#startBtn').textContent = `Start Workout ${selectedType}`;
+    };
+  });
+
+  $('#startBtn').onclick = () => renderActiveWorkout(selectedType);
+
+  document.querySelectorAll('.history-item').forEach(item => {
+    item.onclick = () => renderDetail(item.dataset.id);
+  });
+
+  if (showBackup) {
+    const banner = $('#backupBanner');
+    if (banner) {
+      $('#dismissBackup').onclick = (e) => { e.stopPropagation(); setDismissedBackup(); banner.remove(); };
+      banner.onclick = () => { exportData(); banner.remove(); };
+    }
+  }
+}
+
+function shouldShowBackupReminder() {
+  const lastExport = getLastExportDate();
+  const dismissed = getDismissedBackup();
+  const twoWeeks = 14 * 24 * 60 * 60 * 1000;
+  const history = loadHistory();
+  if (history.length === 0) return false;
+  if (dismissed && (Date.now() - new Date(dismissed).getTime()) < twoWeeks) return false;
+  if (!lastExport) return history.length >= 3;
+  return (Date.now() - new Date(lastExport).getTime()) > twoWeeks;
+}
+
+// === ACTIVE WORKOUT ===
+function saveActiveWorkout(type, exerciseState) {
+  const data = { type, exercises: exerciseState.map(ex => ({ name: ex.name, sets: ex.sets })) };
+  localStorage.setItem('activeWorkout', JSON.stringify(data));
+}
+function loadActiveWorkout() {
+  try { return JSON.parse(localStorage.getItem('activeWorkout')); }
+  catch { return null; }
+}
+function clearActiveWorkout() { localStorage.removeItem('activeWorkout'); }
+
+function renderActiveWorkout(type) {
+  const plan = WORKOUT_PLANS[type];
+  const lastWorkout = getLastWorkoutOfType(type);
+  const saved = loadActiveWorkout();
+
+  // Build exercise state — restore from saved if same workout type
+  const exerciseState = plan.exercises.map((ep, i) => {
+    const restoredSets = (saved && saved.type === type && saved.exercises[i])
+      ? saved.exercises[i].sets
+      : null;
+    return {
+      name: ep.name,
+      plan: ep,
+      sets: restoredSets || prefillExercise(ep, lastWorkout)
+    };
+  });
+
+  // Persist initial state
+  saveActiveWorkout(type, exerciseState);
+
+  let currentExIdx = 0;
+
+  function render() {
+    app().innerHTML = `
+      <div class="header">
+        <button class="btn-icon" id="backBtn" aria-label="Back">&#8592;</button>
+        <h1>${plan.name}</h1>
+        <div style="width:40px"></div>
+      </div>
+      <div class="jump-bar" id="jumpBar">
+        ${exerciseState.map((ex, i) => {
+          return `<div class="jump-pill ${i === currentExIdx ? 'active' : ''}" data-idx="${i}">${abbreviate(ex.name)}</div>`;
+        }).join('')}
+      </div>
+      <div id="exercises">
+        ${exerciseState.map((ex, ei) => {
+          const ep = ex.plan;
+          const repLabel = ep.repRange[0] === ep.repRange[1] ? ep.repRange[0] : `${ep.repRange[0]}–${ep.repRange[1]}`;
+          const perSide = ep.perSide ? '/side' : '';
+          return `
+            <div class="exercise-card" id="ex-${ei}">
+              <h3>${ex.name}</h3>
+              <div class="exercise-meta">${ep.sets} sets &times; ${repLabel} reps${perSide}</div>
+              ${ex.sets.map((s, si) => `
+                <div class="set-row" data-ex="${ei}" data-set="${si}">
+                  <span class="set-label">${si + 1}</span>
+                  <input class="set-input weight-input" type="number" inputmode="decimal" placeholder="lbs" value="${s.weight === '' ? '' : s.weight}" data-ex="${ei}" data-set="${si}" data-field="weight">
+                  <span class="set-x">&times;</span>
+                  <input class="set-input reps-input" type="number" inputmode="numeric" placeholder="reps" value="${s.reps}" data-ex="${ei}" data-set="${si}" data-field="reps">
+                </div>
+              `).join('')}
+            </div>
+          `;
+        }).join('')}
+      </div>
+      <div class="spacer"></div>
+      <button class="btn btn-primary" id="finishBtn">Finish Workout</button>
+      <div class="spacer"></div>
+    `;
+
+    // Events
+    $('#backBtn').onclick = () => {
+      const hasData = exerciseState.some(ex => ex.sets.some(s => s.weight !== '' && s.weight > 0));
+      if (hasData) {
+        showConfirm('Abandon this workout? Progress will be lost.', () => { clearActiveWorkout(); renderHome(); });
+      } else {
+        clearActiveWorkout();
+        renderHome();
+      }
+    };
+
+    // Jump bar
+    document.querySelectorAll('.jump-pill').forEach(pill => {
+      pill.onclick = () => {
+        const idx = parseInt(pill.dataset.idx);
+        currentExIdx = idx;
+        document.getElementById(`ex-${idx}`).scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.querySelectorAll('.jump-pill').forEach((p, i) => {
+          p.classList.toggle('active', i === idx);
+        });
+      };
+    });
+
+    // Scroll into jump bar view
+    const activePill = document.querySelector('.jump-pill.active');
+    if (activePill) activePill.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+
+    // Weight/rep inputs
+    document.querySelectorAll('.set-input').forEach(input => {
+      input.oninput = () => {
+        const ei = parseInt(input.dataset.ex);
+        const si = parseInt(input.dataset.set);
+        const field = input.dataset.field;
+        const val = input.value === '' ? '' : parseFloat(input.value);
+        exerciseState[ei].sets[si][field] = val;
+        saveActiveWorkout(type, exerciseState);
+      };
+      // Select all on focus
+      input.onfocus = () => input.select();
+    });
+
+    // Intersection observer for jump bar
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          const idx = parseInt(entry.target.id.split('-')[1]);
+          currentExIdx = idx;
+          document.querySelectorAll('.jump-pill').forEach((p, i) => {
+            p.classList.toggle('active', i === idx);
+          });
+          const activePill = document.querySelector('.jump-pill.active');
+          if (activePill) activePill.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        }
+      });
+    }, { rootMargin: '-40% 0px -50% 0px' });
+
+    document.querySelectorAll('.exercise-card').forEach(card => observer.observe(card));
+
+    $('#finishBtn').onclick = () => {
+      const workout = {
+        id: uid(),
+        type,
+        date: new Date().toISOString(),
+        exercises: exerciseState.map(ex => ({
+          name: ex.name,
+          sets: ex.sets.map(s => {
+            const w = s.weight === '' ? 0 : Number(s.weight);
+            const r = s.reps === '' ? 0 : Number(s.reps);
+            return { weight: w, reps: r, completed: w > 0 && r > 0 };
+          })
+        }))
+      };
+      clearActiveWorkout();
+      renderSummary(workout);
+    };
+  }
+
+  render();
+}
+
+// === SUMMARY ===
+function renderSummary(workout) {
+  const completed = completedSetsCount(workout.exercises);
+  const total = totalSetsCount(workout.exercises);
+
+  app().innerHTML = `
+    <div class="header">
+      <div style="width:40px"></div>
+      <h1>Workout Complete</h1>
+      <div style="width:40px"></div>
+    </div>
+
+    <div class="card">
+      <div class="summary-stat"><span class="label">Type</span><span class="value">Workout ${workout.type} — ${WORKOUT_PLANS[workout.type].subtitle}</span></div>
+      <div class="summary-stat"><span class="label">Sets Completed</span><span class="value">${completed} / ${total}</span></div>
+      <div class="summary-stat"><span class="label">Exercises</span><span class="value">${workout.exercises.length}</span></div>
+    </div>
+
+    <div class="summary-exercises">
+      ${workout.exercises.map(ex => `
+        <div class="card summary-exercise">
+          <h4>${ex.name}</h4>
+          ${ex.sets.map((s, i) => `
+            <div class="summary-set">
+              <span class="set-num">Set ${i + 1}</span>
+              <span>${s.completed ? `${s.weight} lbs × ${s.reps}` : '<span style="color:var(--text-dim)">skipped</span>'}</span>
+            </div>
+          `).join('')}
+        </div>
+      `).join('')}
+    </div>
+
+    <button class="btn btn-primary" id="saveBtn">Save &amp; Go Home</button>
+    <div class="spacer"></div>
+  `;
+
+  $('#saveBtn').onclick = () => {
+    const h = loadHistory();
+    h.push(workout);
+    saveHistory(h);
+    showToast('Workout saved!');
+    renderHome();
+  };
+}
+
+// === DETAIL ===
+function renderDetail(workoutId) {
+  const h = loadHistory();
+  const workout = h.find(w => w.id === workoutId);
+  if (!workout) { renderHome(); return; }
+
+  let editing = false;
+  let editState = JSON.parse(JSON.stringify(workout.exercises));
+
+  function render() {
+    const completed = completedSetsCount(editing ? editState : workout.exercises);
+    const total = totalSetsCount(editing ? editState : workout.exercises);
+
+    app().innerHTML = `
+      <div class="header">
+        <button class="btn-icon" id="backBtn" aria-label="Back">&#8592;</button>
+        <h1>Workout ${workout.type}</h1>
+        <div class="header-actions">
+          ${editing ?
+            `<button class="btn btn-small btn-secondary" id="cancelEdit">Cancel</button>
+             <button class="btn btn-small" style="background:var(--green);color:#fff" id="saveEdit">Save</button>` :
+            `<button class="btn btn-small btn-secondary" id="editBtn">Edit</button>`}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="summary-stat"><span class="label">Date</span><span class="value">${formatDate(workout.date)} at ${formatTime(workout.date)}</span></div>
+        <div class="summary-stat"><span class="label">Sets</span><span class="value">${completed} / ${total}</span></div>
+        <div class="summary-stat"><span class="label">Exercises</span><span class="value">${(editing ? editState : workout.exercises).length}</span></div>
+      </div>
+
+      <div class="summary-exercises">
+        ${(editing ? editState : workout.exercises).map((ex, ei) => `
+          <div class="card summary-exercise">
+            <h4>${ex.name}</h4>
+            ${ex.sets.map((s, si) => editing ? `
+              <div class="detail-set-row ${s.completed ? 'completed' : ''}">
+                <span class="set-label">${si + 1}</span>
+                <input class="detail-input" type="number" inputmode="decimal" value="${s.weight}" data-ex="${ei}" data-set="${si}" data-field="weight">
+                <span class="set-x">&times;</span>
+                <input class="detail-input" type="number" inputmode="numeric" value="${s.reps}" data-ex="${ei}" data-set="${si}" data-field="reps">
+                <button class="set-check ${s.completed ? 'checked' : ''}" data-ex="${ei}" data-set="${si}" style="width:36px;height:36px;font-size:1rem">&#10003;</button>
+              </div>
+            ` : `
+              <div class="summary-set">
+                <span class="set-num">Set ${si + 1}</span>
+                <span>${s.completed ? `${s.weight} lbs × ${s.reps}` : '<span style="color:var(--text-dim)">skipped</span>'}</span>
+              </div>
+            `).join('')}
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="mt-16">
+        <button class="btn btn-danger btn-small" id="deleteBtn" style="width:100%">Delete Workout</button>
+      </div>
+      <div class="spacer"></div>
+    `;
+
+    // Events
+    $('#backBtn').onclick = renderHome;
+
+    if (editing) {
+      document.querySelectorAll('.detail-input').forEach(input => {
+        input.oninput = () => {
+          const ei = parseInt(input.dataset.ex);
+          const si = parseInt(input.dataset.set);
+          const field = input.dataset.field;
+          editState[ei].sets[si][field] = input.value === '' ? 0 : Number(input.value);
+        };
+        input.onfocus = () => input.select();
+      });
+
+      document.querySelectorAll('.set-check').forEach(btn => {
+        btn.onclick = () => {
+          const ei = parseInt(btn.dataset.ex);
+          const si = parseInt(btn.dataset.set);
+          editState[ei].sets[si].completed = !editState[ei].sets[si].completed;
+          render();
+        };
+      });
+
+      $('#cancelEdit').onclick = () => {
+        editing = false;
+        editState = JSON.parse(JSON.stringify(workout.exercises));
+        render();
+      };
+
+      $('#saveEdit').onclick = () => {
+        workout.exercises = JSON.parse(JSON.stringify(editState));
+        const hist = loadHistory();
+        const idx = hist.findIndex(w => w.id === workoutId);
+        if (idx >= 0) { hist[idx] = workout; saveHistory(hist); }
+        editing = false;
+        showToast('Workout updated!');
+        render();
+      };
+    } else {
+      const editBtn = $('#editBtn');
+      if (editBtn) editBtn.onclick = () => { editing = true; editState = JSON.parse(JSON.stringify(workout.exercises)); render(); };
+    }
+
+    $('#deleteBtn').onclick = () => {
+      showConfirm('Delete this workout permanently?', () => {
+        const hist = loadHistory().filter(w => w.id !== workoutId);
+        saveHistory(hist);
+        showToast('Workout deleted');
+        renderHome();
+      });
+    };
+  }
+
+  render();
+}
+
+// === PLAN MODAL ===
+function showPlanModal() {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <div class="modal" style="max-height:90vh">
+      <h2>Weekly Plan (A→B→C)</h2>
+      ${ROTATION.map(t => {
+        const plan = WORKOUT_PLANS[t];
+        return `
+          <div style="margin-bottom:20px">
+            <h3 style="font-size:0.95rem;font-weight:700;margin-bottom:4px">${plan.name}</h3>
+            <div style="font-size:0.8rem;color:var(--text-dim);margin-bottom:8px">${plan.subtitle}</div>
+            ${plan.exercises.map(ex => {
+              const repLabel = ex.repRange[0] === ex.repRange[1] ? ex.repRange[0] : `${ex.repRange[0]}–${ex.repRange[1]}`;
+              const perSide = ex.perSide ? '/side' : '';
+              return `<div style="display:flex;justify-content:space-between;padding:5px 0;font-size:0.85rem;border-bottom:1px solid var(--border)">
+                <span>${ex.name}</span>
+                <span style="color:var(--text-dim);white-space:nowrap;margin-left:12px">${ex.sets} × ${repLabel}${perSide}</span>
+              </div>`;
+            }).join('')}
+          </div>`;
+      }).join('')}
+      <button class="btn btn-ghost" id="closePlan" style="width:100%;margin-top:8px">Close</button>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+  overlay.querySelector('#closePlan').onclick = () => overlay.remove();
+}
+
+// === SETTINGS MODAL ===
+function showSettingsModal() {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <div class="modal">
+      <h2>Settings</h2>
+      <div class="modal-btns">
+        <button class="btn btn-secondary" id="exportBtn">Export Data (JSON)</button>
+        <button class="btn btn-secondary" id="importBtn">Import Data (JSON)</button>
+        <button class="btn btn-danger" id="clearBtn">Clear All Data</button>
+        <button class="btn btn-ghost" id="closeSettings">Cancel</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+  overlay.querySelector('#closeSettings').onclick = () => overlay.remove();
+  overlay.querySelector('#exportBtn').onclick = () => { exportData(); overlay.remove(); };
+  overlay.querySelector('#importBtn').onclick = () => { $('#importFile').click(); overlay.remove(); };
+  overlay.querySelector('#clearBtn').onclick = () => {
+    overlay.remove();
+    showConfirm('Delete ALL workout data? This cannot be undone.', () => {
+      localStorage.removeItem('workoutHistory');
+      localStorage.removeItem('lastExportDate');
+      localStorage.removeItem('backupDismissed');
+      showToast('All data cleared');
+      renderHome();
+    });
+  };
+}
+
+function exportData() {
+  const data = { workoutHistory: loadHistory() };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `workout-data-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  setLastExportDate();
+  showToast('Data exported!');
+}
+
+$('#importFile').onchange = (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      if (data.workoutHistory && Array.isArray(data.workoutHistory)) {
+        saveHistory(data.workoutHistory);
+        showToast(`Imported ${data.workoutHistory.length} workouts!`);
+        renderHome();
+      } else {
+        showToast('Invalid file format');
+      }
+    } catch {
+      showToast('Failed to parse file');
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+};
+
+// === CONFIRM DIALOG ===
+function showConfirm(msg, onYes) {
+  const overlay = document.createElement('div');
+  overlay.className = 'confirm-overlay';
+  overlay.innerHTML = `
+    <div class="confirm-box">
+      <p>${msg}</p>
+      <div class="confirm-actions">
+        <button class="btn btn-secondary btn-small" id="confirmNo">Cancel</button>
+        <button class="btn btn-danger btn-small" id="confirmYes">Confirm</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  overlay.querySelector('#confirmNo').onclick = () => overlay.remove();
+  overlay.querySelector('#confirmYes').onclick = () => { overlay.remove(); onYes(); };
+}
+
+// ─── Service Worker (inline) ────────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  const swCode = `
+    const CACHE = 'workout-v1';
+    self.addEventListener('install', e => {
+      e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', './index.html'])));
+      self.skipWaiting();
+    });
+    self.addEventListener('activate', e => {
+      e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+      self.clients.claim();
+    });
+    self.addEventListener('fetch', e => {
+      e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+    });
+  `;
+  const blob = new Blob([swCode], { type: 'application/javascript' });
+  navigator.serviceWorker.register(URL.createObjectURL(blob)).catch(() => {});
+}
+
+// ─── Init ────────────────────────────────────────────────────────────────────
+const savedWorkout = loadActiveWorkout();
+if (savedWorkout && savedWorkout.type) {
+  renderActiveWorkout(savedWorkout.type);
+} else {
+  renderHome();
+}
+</script>
+</body>
+</html>
