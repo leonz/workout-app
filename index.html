@@ -184,6 +184,13 @@ body {
 }
 .exercise-card h3 { font-size: 1rem; font-weight: 700; margin-bottom: 4px; }
 .exercise-meta { font-size: 0.8rem; color: var(--text-dim); margin-bottom: 12px; }
+.exercise-card.collapsed .set-row { display: none; }
+.exercise-card .card-header { display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+.exercise-card .card-header .collapse-icon { font-size: 0.8rem; color: var(--text-dim); transition: transform 0.2s; }
+.exercise-card.collapsed .card-header .collapse-icon { transform: rotate(-90deg); }
+.exercise-card .done-summary { display: none; font-size: 0.8rem; color: var(--green); margin-bottom: 4px; }
+.exercise-card.collapsed .done-summary { display: block; }
+.exercise-card.collapsed .exercise-meta { display: none; }
 .set-row {
   display: flex;
   align-items: center;
@@ -704,7 +711,8 @@ function renderActiveWorkout(type) {
       </div>
       <div class="jump-bar" id="jumpBar">
         ${exerciseState.map((ex, i) => {
-          return `<div class="jump-pill ${i === currentExIdx ? 'active' : ''}" data-idx="${i}">${abbreviate(ex.name)}</div>`;
+          const done = ex.sets.every(s => s.weight !== '' && s.weight > 0 && s.reps !== '' && s.reps > 0);
+          return `<div class="jump-pill ${i === currentExIdx ? 'active' : ''} ${done ? 'done' : ''}" data-idx="${i}">${abbreviate(ex.name)}</div>`;
         }).join('')}
       </div>
       <div id="exercises">
@@ -712,10 +720,18 @@ function renderActiveWorkout(type) {
           const ep = ex.plan;
           const repLabel = ep.repRange[0] === ep.repRange[1] ? ep.repRange[0] : `${ep.repRange[0]}–${ep.repRange[1]}`;
           const perSide = ep.perSide ? '/side' : '';
+          const allDone = ex.sets.every(s => s.weight !== '' && s.weight > 0 && s.reps !== '' && s.reps > 0);
+          const doneSummary = allDone ? ex.sets.map(s => `${s.weight}&times;${s.reps}`).join(', ') : '';
           return `
-            <div class="exercise-card" id="ex-${ei}">
-              <h3>${ex.name}</h3>
-              <div class="exercise-meta">${ep.sets} sets &times; ${repLabel} reps${perSide}</div>
+            <div class="exercise-card${allDone ? ' collapsed' : ''}" id="ex-${ei}">
+              <div class="card-header" data-ex="${ei}">
+                <div>
+                  <h3>${ex.name}</h3>
+                  <div class="done-summary">${doneSummary}</div>
+                  <div class="exercise-meta">${ep.sets} sets &times; ${repLabel} reps${perSide}</div>
+                </div>
+                ${allDone ? '<span class="collapse-icon">&#9660;</span>' : ''}
+              </div>
               ${ex.sets.map((s, si) => `
                 <div class="set-row" data-ex="${ei}" data-set="${si}">
                   <span class="set-label">${si + 1}</span>
@@ -732,6 +748,12 @@ function renderActiveWorkout(type) {
       <button class="btn btn-primary" id="finishBtn">Finish Workout</button>
       <div class="spacer"></div>
     `;
+
+    // Push already-completed cards to bottom on initial render
+    const container = document.getElementById('exercises');
+    document.querySelectorAll('.exercise-card.collapsed').forEach(card => {
+      container.appendChild(card);
+    });
 
     // Events
     $('#backBtn').onclick = () => {
@@ -760,6 +782,14 @@ function renderActiveWorkout(type) {
     const activePill = document.querySelector('.jump-pill.active');
     if (activePill) activePill.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
 
+    // Collapse/expand completed exercises
+    document.querySelectorAll('.card-header').forEach(header => {
+      header.onclick = () => {
+        const card = header.closest('.exercise-card');
+        card.classList.toggle('collapsed');
+      };
+    });
+
     // Weight/rep inputs
     document.querySelectorAll('.set-input').forEach(input => {
       input.oninput = () => {
@@ -769,6 +799,29 @@ function renderActiveWorkout(type) {
         const val = input.value === '' ? '' : parseFloat(input.value);
         exerciseState[ei].sets[si][field] = val;
         saveActiveWorkout(type, exerciseState);
+        // Auto-collapse when all sets filled, update done pill
+        const ex = exerciseState[ei];
+        const allDone = ex.sets.every(s => s.weight !== '' && s.weight > 0 && s.reps !== '' && s.reps > 0);
+        const card = document.getElementById(`ex-${ei}`);
+        const pill = document.querySelectorAll('.jump-pill')[ei];
+        if (pill) pill.classList.toggle('done', allDone);
+        const summary = card.querySelector('.done-summary');
+        const icon = card.querySelector('.collapse-icon');
+        if (allDone) {
+          summary.textContent = ex.sets.map(s => `${s.weight}×${s.reps}`).join(', ');
+          if (!icon) {
+            const span = document.createElement('span');
+            span.className = 'collapse-icon';
+            span.innerHTML = '&#9660;';
+            card.querySelector('.card-header').appendChild(span);
+          }
+          if (!card.classList.contains('collapsed')) {
+            card.classList.add('collapsed');
+            // Push completed exercise card to bottom
+            const container = document.getElementById('exercises');
+            container.appendChild(card);
+          }
+        }
       };
       // Select all on focus
       input.onfocus = () => input.select();
