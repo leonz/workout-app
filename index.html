@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -306,6 +307,23 @@ body {
 }
 .set-check.checked { background: var(--green); border-color: var(--green); color: #fff; }
 
+/* Done button per exercise */
+.btn-done {
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  border: 2px solid var(--green);
+  background: transparent;
+  color: var(--green);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 4px;
+  transition: all 0.15s;
+}
+.btn-done:active { transform: scale(0.97); }
+.exercise-card.collapsed .btn-done { display: none; }
+
 /* Backup reminder */
 .backup-banner {
   background: var(--bg-input);
@@ -382,7 +400,7 @@ const WORKOUT_PLANS = {
     name: 'Workout A',
     subtitle: 'Push + Quads (~35-40 min)',
     exercises: [
-      { name: 'Barbell Bench Press', sets: 4, repRange: [6, 10], category: 'barbell' },
+      { name: 'Barbell Bench Press', sets: 4, repRange: [6, 10], category: 'barbell', increment: 10 },
       { name: 'Barbell Overhead Press', sets: 3, repRange: [8, 10], category: 'barbell' },
       { name: 'Leg Press', sets: 3, repRange: [10, 12], category: 'lower-plate' },
       { name: 'Walking DB Lunges', sets: 2, repRange: [12, 12], category: 'dumbbell', perSide: true },
@@ -495,7 +513,7 @@ function prefillExercise(exercisePlan, lastWorkout) {
   // Did enough sets hit top of rep range? (75% threshold — e.g. 3/4 or 2/3)
   const maxedCount = lastSets.filter(s => s.reps >= repHigh).length;
   const allMaxed = lastSets.length >= numSets && maxedCount >= Math.ceil(numSets * 0.75);
-  const increment = WEIGHT_INCREMENTS[exercisePlan.category] || 5;
+  const increment = exercisePlan.increment || WEIGHT_INCREMENTS[exercisePlan.category] || 5;
   const typicalWeight = lastSets[0].weight || 0;
 
   if (deload < 1) {
@@ -671,7 +689,7 @@ function shouldShowBackupReminder() {
 
 // === ACTIVE WORKOUT ===
 function saveActiveWorkout(type, exerciseState) {
-  const data = { type, exercises: exerciseState.map(ex => ({ name: ex.name, sets: ex.sets })) };
+  const data = { type, exercises: exerciseState.map(ex => ({ name: ex.name, sets: ex.sets, confirmed: ex.confirmed })) };
   localStorage.setItem('activeWorkout', JSON.stringify(data));
 }
 function loadActiveWorkout() {
@@ -687,13 +705,12 @@ function renderActiveWorkout(type) {
 
   // Build exercise state — restore from saved if same workout type
   const exerciseState = plan.exercises.map((ep, i) => {
-    const restoredSets = (saved && saved.type === type && saved.exercises[i])
-      ? saved.exercises[i].sets
-      : null;
+    const restored = (saved && saved.type === type && saved.exercises[i]) ? saved.exercises[i] : null;
     return {
       name: ep.name,
       plan: ep,
-      sets: restoredSets || prefillExercise(ep, lastWorkout)
+      sets: restored ? restored.sets : prefillExercise(ep, lastWorkout),
+      confirmed: restored ? (restored.confirmed || false) : false
     };
   });
 
@@ -711,8 +728,7 @@ function renderActiveWorkout(type) {
       </div>
       <div class="jump-bar" id="jumpBar">
         ${exerciseState.map((ex, i) => {
-          const done = ex.sets.every(s => s.weight !== '' && s.weight > 0 && s.reps !== '' && s.reps > 0);
-          return `<div class="jump-pill ${i === currentExIdx ? 'active' : ''} ${done ? 'done' : ''}" data-idx="${i}">${abbreviate(ex.name)}</div>`;
+          return `<div class="jump-pill ${i === currentExIdx ? 'active' : ''} ${ex.confirmed ? 'done' : ''}" data-idx="${i}">${abbreviate(ex.name)}</div>`;
         }).join('')}
       </div>
       <div id="exercises">
@@ -720,17 +736,16 @@ function renderActiveWorkout(type) {
           const ep = ex.plan;
           const repLabel = ep.repRange[0] === ep.repRange[1] ? ep.repRange[0] : `${ep.repRange[0]}–${ep.repRange[1]}`;
           const perSide = ep.perSide ? '/side' : '';
-          const allDone = ex.sets.every(s => s.weight !== '' && s.weight > 0 && s.reps !== '' && s.reps > 0);
-          const doneSummary = allDone ? ex.sets.map(s => `${s.weight}&times;${s.reps}`).join(', ') : '';
+          const doneSummary = ex.confirmed ? ex.sets.map(s => `${s.weight}&times;${s.reps}`).join(', ') : '';
           return `
-            <div class="exercise-card${allDone ? ' collapsed' : ''}" id="ex-${ei}">
+            <div class="exercise-card${ex.confirmed ? ' collapsed' : ''}" id="ex-${ei}">
               <div class="card-header" data-ex="${ei}">
                 <div>
                   <h3>${ex.name}</h3>
                   <div class="done-summary">${doneSummary}</div>
                   <div class="exercise-meta">${ep.sets} sets &times; ${repLabel} reps${perSide}</div>
                 </div>
-                ${allDone ? '<span class="collapse-icon">&#9660;</span>' : ''}
+                ${ex.confirmed ? '<span class="collapse-icon">&#9660;</span>' : ''}
               </div>
               ${ex.sets.map((s, si) => `
                 <div class="set-row" data-ex="${ei}" data-set="${si}">
@@ -740,6 +755,7 @@ function renderActiveWorkout(type) {
                   <input class="set-input reps-input" type="number" inputmode="numeric" placeholder="reps" value="${s.reps}" data-ex="${ei}" data-set="${si}" data-field="reps">
                 </div>
               `).join('')}
+              <button class="btn-done" data-ex="${ei}">Mark Done</button>
             </div>
           `;
         }).join('')}
@@ -782,10 +798,17 @@ function renderActiveWorkout(type) {
     const activePill = document.querySelector('.jump-pill.active');
     if (activePill) activePill.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
 
-    // Collapse/expand completed exercises
+    // Collapse/expand exercises — expanding a confirmed exercise un-confirms it
     document.querySelectorAll('.card-header').forEach(header => {
       header.onclick = () => {
         const card = header.closest('.exercise-card');
+        const ei = parseInt(header.dataset.ex);
+        if (card.classList.contains('collapsed') && exerciseState[ei].confirmed) {
+          exerciseState[ei].confirmed = false;
+          saveActiveWorkout(type, exerciseState);
+          const pill = document.querySelectorAll('.jump-pill')[ei];
+          if (pill) pill.classList.remove('done');
+        }
         card.classList.toggle('collapsed');
       };
     });
@@ -799,32 +822,33 @@ function renderActiveWorkout(type) {
         const val = input.value === '' ? '' : parseFloat(input.value);
         exerciseState[ei].sets[si][field] = val;
         saveActiveWorkout(type, exerciseState);
-        // Auto-collapse when all sets filled, update done pill
-        const ex = exerciseState[ei];
-        const allDone = ex.sets.every(s => s.weight !== '' && s.weight > 0 && s.reps !== '' && s.reps > 0);
-        const card = document.getElementById(`ex-${ei}`);
-        const pill = document.querySelectorAll('.jump-pill')[ei];
-        if (pill) pill.classList.toggle('done', allDone);
-        const summary = card.querySelector('.done-summary');
-        const icon = card.querySelector('.collapse-icon');
-        if (allDone) {
-          summary.textContent = ex.sets.map(s => `${s.weight}×${s.reps}`).join(', ');
-          if (!icon) {
-            const span = document.createElement('span');
-            span.className = 'collapse-icon';
-            span.innerHTML = '&#9660;';
-            card.querySelector('.card-header').appendChild(span);
-          }
-          if (!card.classList.contains('collapsed')) {
-            card.classList.add('collapsed');
-            // Push completed exercise card to bottom
-            const container = document.getElementById('exercises');
-            container.appendChild(card);
-          }
-        }
       };
       // Select all on focus
       input.onfocus = () => input.select();
+    });
+
+    // Done buttons
+    document.querySelectorAll('.btn-done').forEach(btn => {
+      btn.onclick = () => {
+        const ei = parseInt(btn.dataset.ex);
+        exerciseState[ei].confirmed = true;
+        saveActiveWorkout(type, exerciseState);
+        const card = document.getElementById(`ex-${ei}`);
+        const ex = exerciseState[ei];
+        const summary = card.querySelector('.done-summary');
+        summary.textContent = ex.sets.map(s => `${s.weight}×${s.reps}`).join(', ');
+        const pill = document.querySelectorAll('.jump-pill')[ei];
+        if (pill) pill.classList.add('done');
+        if (!card.querySelector('.collapse-icon')) {
+          const span = document.createElement('span');
+          span.className = 'collapse-icon';
+          span.innerHTML = '&#9660;';
+          card.querySelector('.card-header').appendChild(span);
+        }
+        card.classList.add('collapsed');
+        const container = document.getElementById('exercises');
+        container.appendChild(card);
+      };
     });
 
     // Intersection observer for jump bar
@@ -854,7 +878,7 @@ function renderActiveWorkout(type) {
           sets: ex.sets.map(s => {
             const w = s.weight === '' ? 0 : Number(s.weight);
             const r = s.reps === '' ? 0 : Number(s.reps);
-            return { weight: w, reps: r, completed: w > 0 && r > 0 };
+            return { weight: w, reps: r, completed: ex.confirmed && w > 0 && r > 0 };
           })
         }))
       };
