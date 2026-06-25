@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -145,6 +144,17 @@ body {
 .history-item .left .date { font-size: 0.8rem; color: var(--text-dim); margin-top: 2px; }
 .history-item .right { color: var(--text-dim); font-size: 0.85rem; text-align: right; }
 .history-empty { color: var(--text-dim); text-align: center; padding: 32px 0; font-size: 0.9rem; }
+
+/* Freeform builder */
+.freeform-hint { color: var(--text-dim); font-size: 0.85rem; margin-bottom: 16px; }
+.picker-item.selected { border: 2px solid var(--accent); background: rgba(233,69,96,0.08); }
+.picker-item .picker-add { color: var(--text-dim); font-size: 1.3rem; font-weight: 600; }
+.picker-item .picker-num {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent); color: #fff; font-size: 0.8rem; font-weight: 700;
+}
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* Exercise jump bar */
 .jump-bar {
@@ -447,6 +457,30 @@ const WEIGHT_INCREMENTS = {
   'bodyweight': 0
 };
 
+const FREEFORM_TYPE = 'Freeform';
+
+// Flat, deduped catalog of every exercise across all days (tagged with origin day)
+// for the freeform builder and for reconstructing a freeform plan after reload.
+const ALL_EXERCISES = (() => {
+  const seen = {};
+  for (const t of ROTATION) {
+    for (const ex of WORKOUT_PLANS[t].exercises) {
+      if (!seen[ex.name]) seen[ex.name] = { ...ex, day: t };
+    }
+  }
+  return Object.values(seen);
+})();
+
+function getExercisePlan(name) {
+  return ALL_EXERCISES.find(e => e.name === name) || null;
+}
+
+function isFreeform(type) { return type === FREEFORM_TYPE; }
+
+function workoutTitle(type) {
+  return isFreeform(type) ? 'Freeform' : `Workout ${type}`;
+}
+
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
 // ─── Storage ─────────────────────────────────────────────────────────────────
@@ -463,47 +497,35 @@ function getDismissedBackup() { return localStorage.getItem('backupDismissed') |
 function setDismissedBackup() { localStorage.setItem('backupDismissed', new Date().toISOString()); }
 
 // ─── Progression Logic ───────────────────────────────────────────────────────
-function getLastWorkoutOfType(type) {
-  const h = loadHistory();
-  return h.filter(w => w.type === type).sort((a, b) => new Date(b.date) - new Date(a.date))[0] || null;
+// Most recent performance of an exercise across ALL history (any day or freeform),
+// so progression follows the exercise itself rather than the workout it lived in.
+function getLastExercisePerformance(name) {
+  const h = loadHistory().sort((a, b) => new Date(b.date) - new Date(a.date));
+  for (const w of h) {
+    const ex = w.exercises.find(e => e.name === name);
+    if (ex && ex.sets.some(s => s.completed)) return ex;
+  }
+  return null;
 }
 
 function getNextWorkoutType() {
-  const h = loadHistory();
+  // Rotation only tracks the A/B/C days; freeform sessions don't advance it.
+  const h = loadHistory().filter(w => ROTATION.includes(w.type));
   if (h.length === 0) return 'A';
   const sorted = [...h].sort((a, b) => new Date(b.date) - new Date(a.date));
-  const lastType = sorted[0].type;
-  const idx = ROTATION.indexOf(lastType);
-  return ROTATION[(idx + 1) % 3];
+  const idx = ROTATION.indexOf(sorted[0].type);
+  return ROTATION[(idx + 1) % ROTATION.length];
 }
 
-function computeDeloadFactor(lastWorkoutDate) {
-  const days = (Date.now() - new Date(lastWorkoutDate).getTime()) / (1000 * 60 * 60 * 24);
-  if (days <= 7) return 1;
-  if (days <= 14) return 0.9;
-  if (days <= 21) return 0.85;
-  return 0.75;
-}
-
-function roundWeight(w) {
-  return Math.round(w / 5) * 5 || 5;
-}
-
-function prefillExercise(exercisePlan, lastWorkout) {
+function prefillExercise(exercisePlan, lastExercise) {
   const [repLow, repHigh] = exercisePlan.repRange;
   const numSets = exercisePlan.sets;
 
-  if (!lastWorkout) {
+  if (!lastExercise) {
     // First time: blank weight, reps at top of range
     return Array.from({ length: numSets }, () => ({ weight: '', reps: repHigh, completed: false }));
   }
 
-  const lastExercise = lastWorkout.exercises.find(e => e.name === exercisePlan.name);
-  if (!lastExercise) {
-    return Array.from({ length: numSets }, () => ({ weight: '', reps: repHigh, completed: false }));
-  }
-
-  const deload = computeDeloadFactor(lastWorkout.date);
   const lastSets = lastExercise.sets.filter(s => s.completed);
 
   if (lastSets.length === 0) {
@@ -515,11 +537,6 @@ function prefillExercise(exercisePlan, lastWorkout) {
   const allMaxed = lastSets.length >= numSets && maxedCount >= Math.ceil(numSets * 0.75);
   const increment = exercisePlan.increment || WEIGHT_INCREMENTS[exercisePlan.category] || 5;
   const typicalWeight = lastSets[0].weight || 0;
-
-  if (deload < 1) {
-    const w = roundWeight(typicalWeight * deload);
-    return Array.from({ length: numSets }, () => ({ weight: w, reps: repHigh, completed: false }));
-  }
 
   if (allMaxed && increment > 0) {
     const newWeight = typicalWeight + increment;
@@ -630,6 +647,7 @@ function renderHome() {
       </div>
       <div class="spacer"></div>
       <button class="btn btn-primary" id="startBtn">Start Workout ${nextType}</button>
+      <button class="btn btn-secondary" id="freeformBtn" style="width:100%;margin-top:8px">Freeform Workout</button>
     </div>
 
     <div class="history-section">
@@ -638,7 +656,7 @@ function renderHome() {
         history.map(w => `
           <div class="history-item" data-id="${w.id}">
             <div class="left">
-              <h3>Workout ${w.type}</h3>
+              <h3>${workoutTitle(w.type)}</h3>
               <div class="date">${formatDate(w.date)} at ${formatTime(w.date)}</div>
             </div>
             <div class="right">
@@ -662,6 +680,7 @@ function renderHome() {
   });
 
   $('#startBtn').onclick = () => renderActiveWorkout(selectedType);
+  $('#freeformBtn').onclick = renderFreeformBuilder;
 
   document.querySelectorAll('.history-item').forEach(item => {
     item.onclick = () => renderDetail(item.dataset.id);
@@ -687,6 +706,61 @@ function shouldShowBackupReminder() {
   return (Date.now() - new Date(lastExport).getTime()) > twoWeeks;
 }
 
+// === FREEFORM BUILDER ===
+function renderFreeformBuilder() {
+  const selected = []; // ordered exercise names
+
+  function render() {
+    app().innerHTML = `
+      <div class="header">
+        <button class="btn-icon" id="backBtn" aria-label="Back">&#8592;</button>
+        <h1>Freeform Workout</h1>
+        <div style="width:40px"></div>
+      </div>
+      <p class="freeform-hint">Tap any exercises to build a workout from across all days.</p>
+      <div id="picker">
+        ${ALL_EXERCISES.map(ex => {
+          const pos = selected.indexOf(ex.name);
+          const repLabel = ex.repRange[0] === ex.repRange[1] ? ex.repRange[0] : `${ex.repRange[0]}–${ex.repRange[1]}`;
+          return `
+            <div class="history-item picker-item ${pos >= 0 ? 'selected' : ''}" data-name="${ex.name}">
+              <div class="left">
+                <h3>${ex.name}</h3>
+                <div class="date">${ex.sets} × ${repLabel} • from Workout ${ex.day}</div>
+              </div>
+              <div class="right">${pos >= 0 ? `<span class="picker-num">${pos + 1}</span>` : '<span class="picker-add">+</span>'}</div>
+            </div>`;
+        }).join('')}
+      </div>
+      <div class="spacer"></div>
+      <button class="btn btn-primary" id="startFreeform" ${selected.length === 0 ? 'disabled' : ''}>
+        Start Freeform${selected.length ? ` (${selected.length})` : ''}
+      </button>
+      <div class="spacer"></div>
+    `;
+
+    $('#backBtn').onclick = renderHome;
+
+    document.querySelectorAll('.picker-item').forEach(item => {
+      item.onclick = () => {
+        const name = item.dataset.name;
+        const i = selected.indexOf(name);
+        if (i >= 0) selected.splice(i, 1); else selected.push(name);
+        render();
+      };
+    });
+
+    $('#startFreeform').onclick = () => {
+      if (selected.length === 0) return;
+      const exercises = selected.map(getExercisePlan).filter(Boolean);
+      clearActiveWorkout(); // discard any unrelated saved session so restore matches this plan
+      renderActiveWorkout(FREEFORM_TYPE, { name: 'Freeform Workout', exercises });
+    };
+  }
+
+  render();
+}
+
 // === ACTIVE WORKOUT ===
 function saveActiveWorkout(type, exerciseState) {
   const data = { type, exercises: exerciseState.map(ex => ({ name: ex.name, sets: ex.sets, confirmed: ex.confirmed })) };
@@ -698,18 +772,19 @@ function loadActiveWorkout() {
 }
 function clearActiveWorkout() { localStorage.removeItem('activeWorkout'); }
 
-function renderActiveWorkout(type) {
-  const plan = WORKOUT_PLANS[type];
-  const lastWorkout = getLastWorkoutOfType(type);
+// `freeformPlan` ({ name, exercises[] }) is passed for ad-hoc workouts; otherwise
+// the plan is resolved from the fixed A/B/C templates.
+function renderActiveWorkout(type, freeformPlan) {
+  const plan = freeformPlan || WORKOUT_PLANS[type];
   const saved = loadActiveWorkout();
 
-  // Build exercise state — restore from saved if same workout type
-  const exerciseState = plan.exercises.map((ep, i) => {
-    const restored = (saved && saved.type === type && saved.exercises[i]) ? saved.exercises[i] : null;
+  // Build exercise state — restore in-progress sets by name (robust to reordering).
+  const exerciseState = plan.exercises.map((ep) => {
+    const restored = (saved && saved.type === type) ? saved.exercises.find(e => e.name === ep.name) : null;
     return {
       name: ep.name,
       plan: ep,
-      sets: restored ? restored.sets : prefillExercise(ep, lastWorkout),
+      sets: restored ? restored.sets : prefillExercise(ep, getLastExercisePerformance(ep.name)),
       confirmed: restored ? (restored.confirmed || false) : false
     };
   });
@@ -903,7 +978,7 @@ function renderSummary(workout) {
     </div>
 
     <div class="card">
-      <div class="summary-stat"><span class="label">Type</span><span class="value">Workout ${workout.type} — ${WORKOUT_PLANS[workout.type].subtitle}</span></div>
+      <div class="summary-stat"><span class="label">Type</span><span class="value">${workoutTitle(workout.type)}${WORKOUT_PLANS[workout.type] ? ` — ${WORKOUT_PLANS[workout.type].subtitle}` : ''}</span></div>
       <div class="summary-stat"><span class="label">Sets Completed</span><span class="value">${completed} / ${total}</span></div>
       <div class="summary-stat"><span class="label">Exercises</span><span class="value">${workout.exercises.length}</span></div>
     </div>
@@ -951,7 +1026,7 @@ function renderDetail(workoutId) {
     app().innerHTML = `
       <div class="header">
         <button class="btn-icon" id="backBtn" aria-label="Back">&#8592;</button>
-        <h1>Workout ${workout.type}</h1>
+        <h1>${workoutTitle(workout.type)}</h1>
         <div class="header-actions">
           ${editing ?
             `<button class="btn btn-small btn-secondary" id="cancelEdit">Cancel</button>
@@ -1188,7 +1263,12 @@ if ('serviceWorker' in navigator) {
 
 // ─── Init ────────────────────────────────────────────────────────────────────
 const savedWorkout = loadActiveWorkout();
-if (savedWorkout && savedWorkout.type) {
+if (savedWorkout && isFreeform(savedWorkout.type)) {
+  // Reconstruct the ad-hoc plan from the saved exercise names.
+  const exercises = savedWorkout.exercises.map(e => getExercisePlan(e.name)).filter(Boolean);
+  if (exercises.length) renderActiveWorkout(FREEFORM_TYPE, { name: 'Freeform Workout', exercises });
+  else { clearActiveWorkout(); renderHome(); }
+} else if (savedWorkout && WORKOUT_PLANS[savedWorkout.type]) {
   renderActiveWorkout(savedWorkout.type);
 } else {
   renderHome();
